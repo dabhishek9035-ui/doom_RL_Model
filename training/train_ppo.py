@@ -34,6 +34,8 @@ if str(ROOT / "submission") not in sys.path:
     sys.path.insert(0, str(ROOT / "submission"))
 if str(ROOT / "training") not in sys.path:
     sys.path.insert(0, str(ROOT / "training"))
+if str(ROOT / "env") not in sys.path:
+    sys.path.insert(0, str(ROOT / "env"))
 
 from env_wrapper import RewardConfig, ShapedDoomWrapper  # noqa: E402
 from model import (  # noqa: E402
@@ -402,6 +404,10 @@ def train(args):
     np.random.seed(args.seed)
     device = torch.device("cuda" if (torch.cuda.is_available() and not args.cpu) else "cpu")
 
+    resume_path = Path(args.resume) if args.resume else None
+    if resume_path is not None and not resume_path.is_file():
+        raise FileNotFoundError(f"Resume checkpoint not found: {resume_path.resolve()}")
+
     train_maps = load_manifest_by_tier(Path(args.maps_dir))
     val_maps = load_manifest_by_tier(Path(args.val_maps_dir)) if args.val_maps_dir else None
 
@@ -430,14 +436,14 @@ def train(args):
     export_path = Path(args.export_weights)
     export_path.parent.mkdir(parents=True, exist_ok=True)
 
-    if args.resume and Path(args.resume).is_file():
-        ck = torch.load(args.resume, map_location=device, weights_only=False)
+    if resume_path is not None:
+        ck = torch.load(resume_path, map_location=device, weights_only=False)
         model.load_state_dict(ck["model"])
         optimizer.load_state_dict(ck["optimizer"])
         start_update = int(ck.get("update", 0)) + 1
         stage = int(ck.get("stage", stage))
         best_val_score = float(ck.get("best_val_score", best_val_score))
-        print(f"[Resume] Loaded {args.resume} at update={start_update}, stage={stage}")
+        print(f"[Resume] Loaded {resume_path} at update={start_update}, stage={stage}")
 
     vec_env.set_stage(stage)
     obs_list, aux_list = vec_env.reset()
